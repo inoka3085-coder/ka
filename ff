@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>시그 리스트</title>
+  <meta name="description" content="번호│텍스트 형식의 시그 리스트를 빠르게 검색/복사할 수 있는 단일 파일 페이지" />
+  <style>
+    :root{
+      --bg: #0b0e13; /* 아주 짙은 남청색 배경 */
+      --card: #111622; /* 카드 배경 */
+      --muted: #7f8ea3; /* 보조 텍스트 */
+      --text: #e7edf6; /* 본문 텍스트 */
+      --accent: #6aa6ff; /* 포커스/포인트 */
+      --accent-2: #9ed0ff; /* 보조 포인트 */
+      --border: #222a38;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body{
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: radial-gradient(1200px 600px at 10% -10%, rgba(106,166,255,.12), transparent),
+                  radial-gradient(800px 400px at 100% 0%, rgba(158,208,255,.10), transparent), var(--bg);
+      color: var(--text);
+    }
+    .wrap{ max-width: 1100px; margin: 40px auto; padding: 0 20px; }
+    header{ position: sticky; top: 0; z-index: 10; backdrop-filter: blur(8px); background: linear-gradient(to bottom, rgba(11,14,19,.9), rgba(11,14,19,.6)); border-bottom: 1px solid var(--border); }
+    header .bar{ max-width: 1100px; margin: 0 auto; padding: 14px 20px; display: grid; gap: 10px; grid-template-columns: 1fr auto auto; align-items: center; }
+    h1{ margin: 0; font-size: 18px; letter-spacing: .3px; color: #dbe9ff; }
+    .search{ display:flex; gap:10px; align-items:center; }
+    .search input{ width: 320px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #0f1420; color: var(--text); outline: none; }
+    .search input:focus{ border-color: var(--accent); box-shadow: 0 0 0 3px rgba(106,166,255,.2); }
+    .btn{ padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #131a29; color: var(--text); cursor: pointer; }
+    .btn:hover{ border-color: #2b3547; background: #161f32; }
+    .card{ background: linear-gradient(180deg, rgba(255,255,255,.02), transparent), var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); overflow: hidden; }
+    .tools{ display:flex; gap:10px; flex-wrap: wrap; padding: 14px; border-bottom: 1px solid var(--border); }
+    .tools input{ padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #0f1420; color: var(--text); outline: none; }
+    .tools input:focus{ border-color: var(--accent); box-shadow: 0 0 0 3px rgba(106,166,255,.2); }
+    .muted{ color: var(--muted); font-size: 12px; }
+    table{ width:100%; border-collapse: collapse; }
+    thead th{ position: sticky; top: 62px; background: #0f1420; border-bottom: 1px solid var(--border); padding: 12px; text-align:left; font-weight: 600; color: #cfe2ff; }
+    tbody td{ border-bottom: 1px solid #161e2d; padding: 12px; vertical-align: middle; }
+    tbody tr:hover{ background: rgba(106,166,255,.06); }
+    .num{ width: 120px; font-variant-numeric: tabular-nums; color:#b9c9e4; }
+    .txt{ }
+    .copy{ text-align: right; width: 120px; }
+    .pill{ display:inline-block; padding: 2px 8px; border:1px solid var(--border); border-radius:999px; font-size:12px; color:#c9defc; background:#0f1726; }
+    .footer{ text-align:center; color: var(--muted); font-size: 12px; padding: 18px 0; }
+    .hit{ background: linear-gradient(90deg, rgba(106,166,255,.18), transparent); }
+    @media (max-width: 720px){
+      header .bar{ grid-template-columns: 1fr; }
+      .search input{ width: 100%; }
+      thead th{ top: 120px; }
+      .num{ width: 92px; }
+      .copy{ width: 96px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <h1>시그 리스트 <span class="muted" id="countSpan"></span></h1>
+      <div class="search">
+        <input id="q" type="search" placeholder="번호나 텍스트로 검색 (예: 101, 사랑해, VIP)" />
+        <button class="btn" id="clearBtn" title="검색 지우기">지우기</button>
+      </div>
+      <button class="btn" id="toTop">맨 위로</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="card">
+      <div class="tools">
+        <input id="jumpNum" type="number" inputmode="numeric" placeholder="번호로 바로가기 (예: 101)" />
+        <button class="btn" id="jumpBtn">이동</button>
+        <span class="muted">엔터 입력도 가능 • 항목 클릭 시 앵커(#) 복사</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>번호</th>
+            <th>텍스트</th>
+            <th>복사</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="footer">© 2025 시그 리스트 · GitHub Pages 단일 파일 템플릿</p>
+  </main>
+
+  <script>
+    // ===== 1) 여기에 여러분의 리스트를 붙여넣으세요. "번호│텍스트" 한 줄씩 =====
+    const RAW_LIST = `
+101│사인
+102│Whistle
+103│호시탐탐
+104│사랑해낭니
+105│우리낭니
+365│Happy 365
+1000│천개
+5000│5만
+10000│VIP
+20000│VVIP
+30000│GOD
+`; // ← 여기를 여러분의 전체 목록으로 교체
+
+    // ===== 2) 파서: "번호│텍스트" → {num, text} 배열 =====
+    function parse(raw){
+      const out = [];
+      raw.split(/\r?\n/).forEach(line => {
+        const s = line.trim();
+        if(!s) return;
+        const m = s.split(/\s*\│\s*|\s*\|\s*/); // "│" 또는 "|" 구분자 지원
+        const num = Number(m[0]);
+        const text = (m[1]||"").trim();
+        if(Number.isFinite(num) && text) out.push({num, text});
+      });
+      // 번호 오름차순 정렬
+      out.sort((a,b)=> a.num - b.num);
+      return out;
+    }
+
+    const DATA = parse(RAW_LIST);
+
+    // ===== 3) 렌더링 =====
+    const $tbody = document.getElementById('tbody');
+    const $q = document.getElementById('q');
+    const $clear = document.getElementById('clearBtn');
+    const $jumpNum = document.getElementById('jumpNum');
+    const $jumpBtn = document.getElementById('jumpBtn');
+    const $countSpan = document.getElementById('countSpan');
+
+    let filtered = DATA.slice();
+
+    function fmt(n){ return new Intl.NumberFormat('ko-KR').format(n); }
+
+    function render(rows){
+      $tbody.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      rows.forEach(({num, text})=>{
+        const tr = document.createElement('tr');
+        tr.id = `n-${num}`;
+
+        const tdNum = document.createElement('td');
+        tdNum.className = 'num';
+        const a = document.createElement('a');
+        a.href = `#n-${num}`;
+        a.textContent = fmt(num);
+        a.title = `#n-${num} 복사`;
+        a.addEventListener('click', (e)=>{
+          e.preventDefault();
+          const hash = `#n-${num}`;
+          navigator.clipboard.writeText(location.origin + location.pathname + hash)
+            .then(()=>{
+              flash(tr);
+              history.replaceState(null, '', hash);
+            });
+        });
+        tdNum.appendChild(a);
+
+        const tdTxt = document.createElement('td');
+        tdTxt.className = 'txt';
+        tdTxt.textContent = text;
+
+        const tdCopy = document.createElement('td');
+        tdCopy.className = 'copy';
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = '복사';
+        btn.title = '텍스트만 복사';
+        btn.addEventListener('click', ()=>{
+          navigator.clipboard.writeText(text).then(()=> flash(tr));
+        });
+        tdCopy.appendChild(btn);
+
+        tr.appendChild(tdNum);
+        tr.appendChild(tdTxt);
+        tr.appendChild(tdCopy);
+        frag.appendChild(tr);
+      });
+      $tbody.appendChild(frag);
+      $countSpan.textContent = `(${fmt(rows.length)}개 항목)`;
+    }
+
+    function flash(row){
+      row.classList.add('hit');
+      setTimeout(()=> row.classList.remove('hit'), 700);
+    }
+
+    // ===== 4) 검색 =====
+    function applyFilter(){
+      const q = ($q.value || '').trim().toLowerCase();
+      if(!q){ filtered = DATA.slice(); render(filtered); return; }
+      filtered = DATA.filter(({num, text})=> {
+        return (''+num).includes(q) || text.toLowerCase().includes(q);
+      });
+      render(filtered);
+    }
+
+    $q.addEventListener('input', applyFilter);
+    $clear.addEventListener('click', ()=>{ $q.value=''; applyFilter(); });
+
+    // ===== 5) 점프(번호 이동) =====
+    function jump(){
+      const n = Number($jumpNum.value);
+      if(!Number.isFinite(n)) return;
+      const target = document.getElementById(`n-${n}`);
+      if(target){
+        target.scrollIntoView({behavior:'smooth', block:'center'});
+        flash(target);
+        history.replaceState(null, '', `#n-${n}`);
+      }
+    }
+    $jumpBtn.addEventListener('click', jump);
+    $jumpNum.addEventListener('keydown', (e)=>{ if(e.key==='Enter') jump(); });
+
+    // ===== 6) 맨 위로 =====
+    document.getElementById('toTop').addEventListener('click', ()=>{
+      window.scrollTo({top:0, behavior:'smooth'});
+    });
+
+    // 초기 렌더
+    render(filtered);
+
+    // 해시로 진입 시 해당 행 강조
+    window.addEventListener('load', ()=>{
+      if(location.hash.startsWith('#n-')){
+        const el = document.querySelector(location.hash);
+        if(el){ setTimeout(()=>{ el.scrollIntoView({behavior:'smooth', block:'center'}); flash(el); }, 200); }
+      }
+    });
+  </script>
+</body>
+</html>
